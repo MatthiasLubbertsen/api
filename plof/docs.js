@@ -225,9 +225,11 @@ const cell = (v) =>
 function fieldTable(fields) {
   const lines = ["| Name | Type | Required | Default | Description |", "| --- | --- | --- | --- | --- |"];
   for (const f of fields) {
-    let desc = f.description ?? "";
-    if (f.enum) desc += `${desc ? " " : ""}One of: ${f.enum.map((e) => `\`${e}\``).join(", ")}.`;
-    if (f.example !== undefined) desc += `${desc ? " " : ""}Example: \`${cell(f.example)}\`.`;
+    const parts = [];
+    if (f.description) parts.push(/[.!?]$/.test(f.description) ? f.description : `${f.description}.`);
+    if (f.enum) parts.push(`One of: ${f.enum.map((e) => `\`${e}\``).join(", ")}.`);
+    if (f.example !== undefined) parts.push(`Example: \`${cell(f.example)}\`.`);
+    const desc = parts.join(" ");
     lines.push(`| \`${f.name}\` | ${cell(f.type)} | ${f.required ? "yes" : "no"} | ${f.default === undefined ? "" : `\`${cell(f.default)}\``} | ${cell(desc)} |`);
   }
   return lines.join("\n");
