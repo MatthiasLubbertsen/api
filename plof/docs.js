@@ -222,15 +222,28 @@ function curlExample(baseUrl, ep) {
 const cell = (v) =>
   v === undefined || v === null || v === "" ? "" : String(typeof v === "string" ? v : JSON.stringify(v)).replace(/\|/g, "\\|").replace(/\n/g, " ");
 
+/** `json` \| `text` for enums, e.g. `Matthias` for examples, "" otherwise. */
+function valuesCell(f) {
+  if (f.enum) return f.enum.map((e) => `\`${cell(e)}\``).join(" \\| ");
+  if (f.example !== undefined) return `e.g. \`${cell(f.example)}\``;
+  return "";
+}
+
+/** Name, type, required, default, [values], description. "Values" only appears when a field has options or an example. */
 function fieldTable(fields) {
-  const lines = ["| Name | Type | Required | Default | Description |", "| --- | --- | --- | --- | --- |"];
+  const withValues = fields.some((f) => f.enum || f.example !== undefined);
+  const head = ["Name", "Type", "Required", "Default", ...(withValues ? ["Values"] : []), "Description"];
+  const lines = [`| ${head.join(" | ")} |`, `| ${head.map(() => "---").join(" | ")} |`];
   for (const f of fields) {
-    const parts = [];
-    if (f.description) parts.push(/[.!?]$/.test(f.description) ? f.description : `${f.description}.`);
-    if (f.enum) parts.push(`One of: ${f.enum.map((e) => `\`${e}\``).join(", ")}.`);
-    if (f.example !== undefined) parts.push(`Example: \`${cell(f.example)}\`.`);
-    const desc = parts.join(" ");
-    lines.push(`| \`${f.name}\` | ${cell(f.type)} | ${f.required ? "yes" : "no"} | ${f.default === undefined ? "" : `\`${cell(f.default)}\``} | ${cell(desc)} |`);
+    const row = [
+      `\`${f.name}\``,
+      cell(f.type),
+      f.required ? "yes" : "no",
+      f.default === undefined ? "" : `\`${cell(f.default)}\``,
+      ...(withValues ? [valuesCell(f)] : []),
+      cell(f.description ?? ""),
+    ];
+    lines.push(`| ${row.join(" | ")} |`.replace(/ {2,}\|/g, " |"));
   }
   return lines.join("\n");
 }
