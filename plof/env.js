@@ -10,6 +10,8 @@
 //
 // Everything that is not NITRO_* (PORT, NODE_ENV, STORAGE_DIR, S3_*, ...) passes through.
 
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { currentApi, inApiContext, listApis } from "./context.js";
 import { isValidApiName } from "./names.js";
 
@@ -97,8 +99,10 @@ export function installScopedEnv() {
   }
 
   const known = new Set(listApis());
+  const routesDir = resolve(process.cwd(), "routes");
   for (const api of scoped.keys()) {
-    if (!known.has(api)) {
+    // Mounted APIs (routes/ next to the app) count too, not only bundled ones.
+    if (!known.has(api) && !existsSync(join(routesDir, api))) {
       console.warn(
         `[plof] Env vars found for API "${api}" (NITRO_${api.toUpperCase()}_*) but there is no routes/${api}/ folder.`,
       );

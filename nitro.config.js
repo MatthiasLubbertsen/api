@@ -11,7 +11,8 @@ function scanApis() {
   if (!existsSync(dir)) return [];
   const apis = [];
   for (const entry of readdirSync(dir)) {
-    if (entry.startsWith(".")) continue;
+    // node_modules/, package.json etc. come from `npm install` in routes/ (see README).
+    if (entry.startsWith(".") || entry === "node_modules" || entry.startsWith("package")) continue;
     if (!statSync(join(dir, entry)).isDirectory()) {
       throw new Error(
         `[plof] routes/${entry} is a file. routes/ may only contain API folders (routes/<apiname>/...).`,
