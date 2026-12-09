@@ -45,6 +45,15 @@ APIs live in the `routes/` folder next to the app (in Docker: `./routes` on the 
 
 Mounted APIs do not run migrations. Create their tables yourself.
 
+## Docs
+
+Plof generates docs from your route files, live:
+
+- `/docs.md`, `/docs.json`: every API
+- `/<api>/docs.md`, `/<api>/docs.json`: one API
+
+Document an endpoint with `export const docs = { summary, query, body, responses, ... }` in its route file, and an API with `routes/<api>/_api.json` (`{ "title", "description" }`). Undocumented routes still show up. Format: [AGENTS.md, section 12](./AGENTS.md#12-endpoint-docs). Set `PLOF_PUBLIC_URL` to pin the base URL used in examples.
+
 `routes/` is git-ignored, so your APIs stay out of this repo.
 
 ## Env var naming

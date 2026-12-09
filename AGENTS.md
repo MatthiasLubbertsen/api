@@ -486,4 +486,70 @@ Build cache uses GitHub Actions cache (`type=gha`).
 9. **Caching.** Only GET, only slow routes, `name` set, every needed query param in `allowQuery`.
 10. **Errors.** `HTTPError` with the right status; no secrets in messages.
 11. **Verify.** `npm run build` succeeds (catches bad API names and missing migration folders), then `npm run dev` and call the endpoint with `curl`, including a bad-input case.
-12. **Docs.** If you added an API or env var, update `.env.example` (and README if the API is user-facing).
+12. **Docs.** Add `export const docs = { ... }` to every new route (section 12) and check `/<api>/docs.md`. If you added an API or env var, update `.env.example` (and README if the API is user-facing).
+
+---
+
+## 12. Endpoint docs
+
+Plof generates docs from the route files themselves, live, on every request:
+
+| URL | What |
+| --- | --- |
+| `GET /docs.json`, `GET /docs.md` | every API |
+| `GET /<api>/docs.json`, `GET /<api>/docs.md` | one API |
+
+`docs.json` and `docs.md` are reserved paths in every API (an exact `routes/<api>/docs.json.get.js` still wins). Method, path and path params always come from the file name, so undocumented routes are listed too, with `"documented": false`.
+
+### 12a. Per endpoint: `export const docs`
+
+Everything is optional. Field maps accept `{ name: "description" }` or `{ name: { ... } }`.
+
+```js
+// routes/weather/reports/[id].put.js
+import { defineHandler } from "nitro";
+
+export const docs = {
+  summary: "Update a report",                 // one line, shown in the endpoint table
+  description: "Longer text. Markdown is fine.",
+  auth: "`x-api-key` header",                 // free text
+  tags: ["reports"],
+  deprecated: false,
+  params: { id: "Report id" },                // path params ([id] in the file name)
+  query: {
+    units: { type: "string", enum: ["metric", "imperial"], default: "metric", description: "Unit system" },
+  },
+  headers: { "x-api-key": { required: true, example: "abc", description: "Secret key" } },
+  body: {
+    contentType: "application/json",          // default
+    fields: { city: { type: "string", required: true, description: "City name" } },
+    example: { city: "Oslo" },
+  },
+  responses: {
+    200: { description: "The updated report", example: { id: "r1", city: "Oslo" } },
+    400: "Bad input",
+    404: "No such report",
+  },
+};
+
+export default defineHandler(async (event) => { /* ... */ });
+```
+
+Field options: `type` (default `"string"`), `required`, `description`, `default`, `example`, `enum`. Responses: `description`, `contentType` (default `application/json`), `example`. A `curl` example is generated from `example`/`default` values.
+
+### 12b. Per API: `routes/<api>/_api.json`
+
+```json
+{ "title": "Weather", "description": "Reports and photos per city." }
+```
+
+Without it, the title is the API name.
+
+### 12c. Base URL
+
+Examples use the request's origin (`x-forwarded-proto` / `x-forwarded-host` aware). Set the global `PLOF_PUBLIC_URL=https://api.example.com` to pin it.
+
+**Common mistakes**
+- Putting real secrets in `example`. Docs are public.
+- Reading `process.env` or doing I/O at the top level of a route file. Generating docs loads every route module, so top-level code runs even for routes nobody calls.
+- Documenting a path param that is not in the file name. It is ignored; the file name decides.
