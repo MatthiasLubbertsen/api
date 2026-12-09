@@ -8,6 +8,9 @@
 // useApiKv/useApiFiles/useApiDb work. Files are loaded with jiti and re-read when they
 // change. Bundled routes always win over mounted ones (there are none in this repo).
 //
+// Docs are generated from the same files (see plof/docs.js):
+//   GET /docs.json, /docs.md, /<api>/docs.json, /<api>/docs.md
+//
 // Mounted handlers can import "nitro", "nitro/h3" and "#plof" (the same instances the
 // server uses), and npm packages installed in routes/ (run npm install there).
 import { readdirSync, statSync } from "node:fs";
@@ -18,6 +21,7 @@ import * as nitroH3 from "nitro/h3";
 import * as plof from "#plof";
 import { runWithApi } from "./context.js";
 import { isValidApiName } from "./names.js";
+import { DOC_FILES, apiDocsToMarkdown, buildApiDocs, indexToMarkdown, listApiDirs, publicBaseUrl } from "./docs.js";
 
 const METHODS = new Set(["get", "post", "put", "patch", "delete", "head", "options"]);
 const DYNAMIC = /^\[([A-Za-z0-9_]+)\]/;
@@ -71,7 +75,7 @@ function decodeSegment(raw) {
   return s;
 }
 
-const cache = new Map(); // file -> { mtimeMs, handler }
+const cache = new Map(); // file -> { mtimeMs, mod }
 
 // jiti is loaded at runtime from node_modules (see Dockerfile), not bundled: its babel
 // transform is read from a file next to it, which a bundle cannot provide. The name is
@@ -79,10 +83,11 @@ const cache = new Map(); // file -> { mtimeMs, handler }
 const JITI = ["jiti"].join("");
 let createJiti;
 
-async function loadHandler(file) {
+/** The route module's namespace ({ default, docs, ... }), re-read when the file changes. */
+async function loadModule(file) {
   const mtimeMs = statSync(file).mtimeMs;
   const hit = cache.get(file);
-  if (hit && hit.mtimeMs === mtimeMs) return hit.handler;
+  if (hit && hit.mtimeMs === mtimeMs) return hit.mod;
 
   createJiti ??= (await import(/* @vite-ignore */ JITI)).createJiti;
   const jiti = createJiti(import.meta.url, {
@@ -90,12 +95,36 @@ async function loadHandler(file) {
     fsCache: false,
     virtualModules: { nitro, "nitro/h3": nitroH3, "#plof": plof },
   });
-  const mod = await jiti.import(file, { default: true });
-  if (typeof mod !== "function") {
+  const mod = await jiti.import(file);
+  if (typeof mod?.default !== "function") {
     throw new Error(`[plof] ${file} must export default defineHandler(...)`);
   }
-  cache.set(file, { mtimeMs, handler: mod });
+  cache.set(file, { mtimeMs, mod });
   return mod;
+}
+
+async function loadHandler(file) {
+  return (await loadModule(file)).default;
+}
+
+/** Load a module for docs, inside its API's context (top-level code behaves as when serving). */
+function docsLoader(api) {
+  return (file) =>
+    runWithApi(api, () =>
+      loadModule(file).catch((error) => {
+        console.error(`[plof] Could not load mounted route ${file} for docs:`, error);
+        throw error;
+      }),
+    );
+}
+
+function docsResponse(name, json, markdown) {
+  if (name === "docs.json") {
+    return new Response(JSON.stringify(json, null, 2) + "\n", {
+      headers: { "content-type": "application/json; charset=utf-8" },
+    });
+  }
+  return new Response(markdown(), { headers: { "content-type": "text/markdown; charset=utf-8" } });
 }
 
 export default defineHandler(async (event) => {
@@ -107,11 +136,28 @@ export default defineHandler(async (event) => {
   const decoded = segments.map(decodeSegment);
   if (decoded.some((s) => s === null)) throw notFound();
 
+  const method = event.req.method.toLowerCase();
+  if (!METHODS.has(method)) throw notFound();
+
+  // GET /docs.json, /docs.md: every API.
+  if (decoded.length === 1 && DOC_FILES.has(decoded[0]) && method === "get") {
+    const baseUrl = publicBaseUrl(event);
+    const apis = [];
+    for (const name of listApiDirs(root, isValidApiName)) {
+      apis.push(await buildApiDocs({ api: name, apiDir: join(root, name), baseUrl, loadModule: docsLoader(name) }));
+    }
+    const index = { baseUrl, generatedAt: new Date().toISOString(), apis };
+    return docsResponse(decoded[0], index, () => indexToMarkdown(index));
+  }
+
   const [api, ...rest] = decoded;
   if (!isValidApiName(api) || !isDir(join(root, api))) throw notFound();
 
-  const method = event.req.method.toLowerCase();
-  if (!METHODS.has(method)) throw notFound();
+  // GET /<api>/docs.json, /<api>/docs.md. Reserved, unless the API has its own docs.json.get.js.
+  if (rest.length === 1 && DOC_FILES.has(rest[0]) && method === "get" && !isFile(join(root, api, `${rest[0]}.get.js`))) {
+    const doc = await buildApiDocs({ api, apiDir: join(root, api), baseUrl: publicBaseUrl(event), loadModule: docsLoader(api) });
+    return docsResponse(rest[0], { generatedAt: new Date().toISOString(), ...doc }, () => apiDocsToMarkdown(doc) + "\n");
+  }
 
   const hit = resolveRoute(join(root, api), rest, method);
   if (!hit) throw notFound();
