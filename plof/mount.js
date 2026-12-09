@@ -130,7 +130,6 @@ function docsResponse(name, json, markdown) {
 export default defineHandler(async (event) => {
   const root = resolve(process.cwd(), "routes");
   const notFound = () => new HTTPError({ status: 404, message: "Not found" });
-  if (!isDir(root)) throw notFound();
 
   const segments = event.url.pathname.split("/").slice(1).filter((s) => s !== "");
   const decoded = segments.map(decodeSegment);
@@ -150,6 +149,7 @@ export default defineHandler(async (event) => {
     return docsResponse(decoded[0], index, () => indexToMarkdown(index));
   }
 
+  if (!isDir(root)) throw notFound();
   const [api, ...rest] = decoded;
   if (!isValidApiName(api) || !isDir(join(root, api))) throw notFound();
 
