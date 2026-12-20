@@ -56,6 +56,11 @@ export default defineConfig({
   database: {
     default: { connector: "node-sqlite", options: { path: "./storage/_nitro/db.sqlite" } },
   },
+  // Every API may be read from other sites (fetch() in a browser). cors: true sends
+  // access-control-allow-origin: * and answers OPTIONS preflights with a 204.
+  routeRules: {
+    "/**": { cors: true },
+  },
   // routes/ is mounted at runtime (plof/mount.js), never bundled.
   ignore: ["plof/**", "migrations/**", "storage/**", "routes/**"],
   handlers: [
